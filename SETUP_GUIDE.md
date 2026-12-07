@@ -53,6 +53,19 @@ CREATE DATABASE coe_seating
 > the migration tool create it: `go run ./cmd/migrate create` connects to the
 > MySQL server without selecting a schema and runs `CREATE DATABASE IF NOT EXISTS`.
 
+### Alternative: import the provided SQL files
+
+The repository includes a plain-SQL schema and seed for review or manual setup:
+
+```powershell
+cmd /c "mysql -h 127.0.0.1 -P 3306 -u root -p coe_seating < database\schema.sql"
+cmd /c "mysql -h 127.0.0.1 -P 3306 -u root -p coe_seating < database\seed.sql"
+```
+
+Skip the Go `migrate` and `seed` commands in section 5 if you use this route.
+Use either the SQL import **or** the Go commands against the same database, not
+both. Details: [`database/README.md`](database/README.md).
+
 ### Optional: dedicated application user
 
 Using `root` locally is convenient but not ideal. A dedicated user is safer:

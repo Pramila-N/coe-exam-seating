@@ -96,14 +96,14 @@ published.
 
 ## Seeded examinations
 
-Dates are computed relative to the day the seed first runs. The values below
-assume the first seed was run on **6 December 2026**.
+Dates are computed relative to the day the seed first runs. The values below are
+from a seed run on **7 December 2026**; a later reset will shift them.
 
 | ID | Code | Name | Date | Time | Status | Owner | Candidates | Allocations |
 | -- | ---- | ---- | ---- | ---- | ------ | ----- | ---------- | ----------- |
-| 1 | CS301 | Data Structures | 2026-12-13 | 09:00–12:00 | `draft` | Admin A | 15 | 0 |
-| 2 | CS302 | Operating Systems | 2026-12-16 | 09:00–12:00 | `published` | Admin A | 12 | 12 |
-| 3 | EC201 | Digital Electronics | 2026-12-14 | 14:00–16:00 | `draft` | Admin B | 0 | 0 |
+| 1 | CS301 | Data Structures | 2026-12-14 | 09:00–12:00 | `draft` | Admin A | 15 | 0 |
+| 2 | CS302 | Operating Systems | 2026-12-17 | 09:00–12:00 | `published` | Admin A | 12 | 12 |
+| 3 | EC201 | Digital Electronics | 2026-12-15 | 14:00–16:00 | `draft` | Admin B | 0 | 0 |
 
 If the database is reset, re-read the Exams page for the current dates.
 

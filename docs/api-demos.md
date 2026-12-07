@@ -18,7 +18,32 @@ Base URL: `http://localhost:8080`.
 Examples are abridged where noted, and generated IDs depend on the current
 database state. Dates and counts below match the seeded demo database described
 in [`development-credentials.md`](development-credentials.md) at the time of
-writing.
+writing. The seed uses dates relative to the day it runs, so your dates may be
+later than the examples.
+
+## Assessment demo checklist
+
+These are the review scenarios requested for the assessment. They assume a
+freshly seeded database (`CS301` = exam `1` in draft, `CS302` = exam `2`
+published, Hall A = hall `1`, Suresh Kumar = invigilator user `4`). Reset the
+demo data first if needed:
+
+```powershell
+cd backend
+go run ./cmd/migrate reset
+go run ./cmd/migrate up
+go run ./cmd/seed
+```
+
+| Scenario | Demonstration | Expected result |
+| -------- | ------------- | --------------- |
+| Happy path | Follow sections 6–9: create an exam, add candidates, allocate, assign an invigilator, publish, then view the student seat and staff chart | `200` at each step; seat and scoped chart visible |
+| IDOR blocked | Sign in as Admin B and update or delete Admin A's Hall A (`hall_id=1`) | `403 forbidden — You do not own this hall` |
+| Illegal status transition | Try to clear allocations on the draft `CS301` (`exam_id=1`) | `409 conflict — Only an allocated examination can have its allocations cleared` |
+| Double submit | Repeat an existing invigilator assignment for `CS302` (`exam_id=2`, `hall_id=1`, user `4`) | `409 conflict — This invigilator is already assigned to this hall` |
+
+The complete happy-path walkthrough starts in section 6. The blocked-request
+commands and observed responses are in section 11.
 
 ---
 
@@ -247,20 +272,29 @@ curl -s -X POST http://localhost:8080/coe/halls \
 
 ### Update
 
+Hall C has no live allocations in the seed, so its layout can be updated:
+
 ```bash
 curl -s -X PUT http://localhost:8080/coe/halls/3 \
   -H "$AUTH" -H "Content-Type: application/json" \
   -d '{"name":"Hall C","block":"Block C","rows":4,"seats_per_row":8,"capacity":32}'
 ```
 
-A hall with live allocations cannot be edited:
+A hall with live allocations cannot be edited. Hall A is referenced by the
+published `CS302` allocations, so this request is rejected:
+
+```bash
+curl -s -X PUT http://localhost:8080/coe/halls/1 \
+  -H "$AUTH" -H "Content-Type: application/json" \
+  -d '{"name":"Hall A","block":"Block A","rows":6,"seats_per_row":10,"capacity":60}'
+```
 
 ```json
 {
   "success": false,
   "error": {
     "code": "conflict",
-    "message": "Hall cannot be modified while active seat allocations reference it"
+    "message": "This hall has seats allocated in an allocated or published examination. Clear those allocations or use another hall."
   }
 }
 ```
@@ -330,7 +364,7 @@ Observed on the seeded database before creating `CS401`:
       "id": 2,
       "course_code": "CS302",
       "course_name": "Operating Systems",
-      "exam_date": "2026-12-16",
+      "exam_date": "2026-12-17",
       "start_time": "09:00",
       "end_time": "12:00",
       "exam_status": "published",
@@ -341,7 +375,7 @@ Observed on the seeded database before creating `CS401`:
       "id": 1,
       "course_code": "CS301",
       "course_name": "Data Structures",
-      "exam_date": "2026-12-13",
+      "exam_date": "2026-12-14",
       "start_time": "09:00",
       "end_time": "12:00",
       "exam_status": "draft",
@@ -471,7 +505,7 @@ Abridged response:
       "id": 2,
       "course_code": "CS302",
       "course_name": "Operating Systems",
-      "exam_date": "2026-12-16",
+      "exam_date": "2026-12-17",
       "start_time": "09:00",
       "end_time": "12:00",
       "exam_status": "published"
@@ -641,7 +675,7 @@ Observed on the freshly seeded database (before this walkthrough publishes
       "examination_id": 2,
       "course_code": "CS302",
       "course_name": "Operating Systems",
-      "exam_date": "2026-12-16",
+      "exam_date": "2026-12-17",
       "start_time": "09:00",
       "end_time": "12:00",
       "hall_name": "Hall A",
@@ -692,7 +726,7 @@ Observed:
       "invigilator_user_id": 4,
       "course_code": "CS302",
       "course_name": "Operating Systems",
-      "exam_date": "2026-12-16",
+      "exam_date": "2026-12-17",
       "start_time": "09:00",
       "end_time": "12:00",
       "exam_status": "published",
@@ -814,6 +848,9 @@ parses and pretty-prints it. Audit entries are owner-scoped and append-only.
 
 ## 11. Error examples
 
+`$AUTH` (Admin A), `$STUDENT` and `$INVIGILATOR` are defined in sections 2, 7
+and 8. `$AUTH_B` (Admin B) is defined inline in the IDOR example below.
+
 ### Missing token → `401`
 
 ```bash
@@ -844,7 +881,41 @@ curl -s http://localhost:8080/coe/dashboard \
 }
 ```
 
-### Another administrator's object → `404`
+### IDOR blocked: another administrator's hall → `403`
+
+Log in as Admin B (`vikram.menon@iecc.edu`). The token is valid, but Admin B does
+not own Hall A. Ownership is derived from the JWT and the database row; there is
+no client-supplied `owner_id` to tamper with.
+
+```bash
+AUTH_B=$(curl -s -X POST http://localhost:8080/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"vikram.menon@iecc.edu","password":"Password@123"}' \
+  | python -c "import json,sys; print(json.load(sys.stdin)['data']['token'])")
+
+curl -s -X PUT http://localhost:8080/coe/halls/1 \
+  -H "Authorization: Bearer $AUTH_B" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Hall A","block":"Block A","rows":6,"seats_per_row":10,"capacity":60}'
+```
+
+Observed `403 Forbidden`:
+
+```json
+{
+  "success": false,
+  "error": { "code": "forbidden", "message": "You do not own this hall" }
+}
+```
+
+`DELETE /coe/halls/1` with the same token returns the same `403`. Reading another
+administrator's examination intentionally returns `404` instead, so the API does
+not reveal that the object exists:
+
+```bash
+curl -s http://localhost:8080/coe/exams/1 \
+  -H "Authorization: Bearer $AUTH_B"
+```
 
 ```json
 {
@@ -853,7 +924,33 @@ curl -s http://localhost:8080/coe/dashboard \
 }
 ```
 
-### Invalid transition → `409`
+### Illegal status transition: clear a draft examination → `409`
+
+`CS301` is `draft`. Clearing allocations is only valid from `allocated`, so the
+request is rejected without changing the exam:
+
+```bash
+curl -s -X DELETE http://localhost:8080/coe/exams/1/allocations \
+  -H "$AUTH"
+```
+
+Observed `409 Conflict`:
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "conflict",
+    "message": "Only an allocated examination can have its allocations cleared"
+  }
+}
+```
+
+Publishing a draft exam is also rejected:
+
+```bash
+curl -s -X POST http://localhost:8080/coe/exams/1/publish -H "$AUTH"
+```
 
 ```json
 {
@@ -865,6 +962,34 @@ curl -s http://localhost:8080/coe/dashboard \
   }
 }
 ```
+
+### Double submit: duplicate invigilator assignment → `409`
+
+The seed already assigns Suresh Kumar (user `4`) to Hall A (hall `1`) for the
+published `CS302` (exam `2`). Repeating the same assignment, for example after a
+double-click or a retried request, is rejected by the active-row unique index and
+the service check:
+
+```bash
+curl -s -X POST http://localhost:8080/coe/exams/2/invigilators \
+  -H "$AUTH" -H "Content-Type: application/json" \
+  -d '{"invigilator_user_id":4,"hall_id":1}'
+```
+
+Observed `409 Conflict`:
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "conflict",
+    "message": "This invigilator is already assigned to this hall"
+  }
+}
+```
+
+Repeating a publish request on an already published exam also returns `409`, so
+double-submit cannot create a second publication record or audit entry.
 
 ### Invalid payload → `400`
 

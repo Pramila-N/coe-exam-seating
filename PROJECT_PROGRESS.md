@@ -204,6 +204,29 @@ failures; merged backend coverage 54.9 %.
 
 ---
 
+## Phase 10 — Assessment packaging
+
+**Status: complete**
+
+- Added `database/schema.sql` (all seven tables plus `schema_migrations`) and
+  `database/seed.sql` (the verified demo dataset), generated from the migrated
+  and seeded MySQL schema.
+- Verified both SQL files by importing them into a disposable database and
+  checking all row counts and the three examination states.
+- Added `database/README.md` with import, verification and recreate commands.
+- Added `docs/demo-video-script.md`: a 5–8 minute recording plan covering the
+  happy path, student and invigilator views, and an IDOR attempt.
+- Added the “Assessment demo checklist” to `docs/api-demos.md` and re-verified
+  the documented `403` IDOR, `409` illegal transition, `409` publish-from-draft
+  and `409` duplicate-assignment responses against the running API.
+- Re-ran the full `CS401` happy path through the API (create, add candidates,
+  allocate, assign invigilator, publish) and confirmed the new seat appears for
+  the student and the scoped chart appears for the invigilator.
+- Reset the database after verification so the recorded demo starts from the
+  known seed state.
+
+---
+
 ## Explicitly out of scope
 
 - Production deployment, TLS termination and container orchestration.
